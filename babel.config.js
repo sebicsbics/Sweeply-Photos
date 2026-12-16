@@ -1,10 +1,10 @@
 module.exports = function (api) {
   api.cache(true);
   return {
-    presets: ['babel-preset-expo'],
-    plugins: [
+    // babel-preset-expo ya añade react-native-worklets/plugin (Reanimated 4): no repetirlo aquí
+    presets: [
+      ['babel-preset-expo', { jsxImportSource: 'nativewind' }],
       'nativewind/babel',
-      'react-native-reanimated/plugin',
     ],
   };
 };

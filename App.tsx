@@ -9,7 +9,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StatusBar style="auto" />
+        <StatusBar style="light" />
         <MainNavigator />
       </SafeAreaProvider>
     </GestureHandlerRootView>

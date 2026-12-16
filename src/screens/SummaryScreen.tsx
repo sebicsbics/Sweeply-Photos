@@ -15,11 +15,10 @@ type Props = {
 export default function SummaryScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const executionList = useAppStore(state => state.executionList);
-  const clearExecutionList = useAppStore(state => state.clearExecutionList);
-  const setPhotosStack = useAppStore(state => state.setPhotosStack);
-  const photosStack = useAppStore(state => state.photosStack);
+  const markDeleted = useAppStore(state => state.markDeleted);
 
   const [isDeleting, setIsDeleting] = useState(false);
+  const count = executionList.length;
 
   const handleDelete = async () => {
     if (executionList.length === 0) return;
@@ -32,12 +31,7 @@ export default function SummaryScreen({ navigation }: Props) {
       const success = await MediaLibrary.deleteAssetsAsync(idsToDelete);
       
       if (success) {
-        clearExecutionList();
-        
-        // Remove purged photos from current active memory/deck list
-        const purgedPhotos = photosStack.filter(p => !idsToDelete.includes(p.id));
-        setPhotosStack(purgedPhotos);
-        
+        markDeleted(idsToDelete);
         Alert.alert("Éxito", "Fotos borradas permanentemente.");
         navigation.goBack();
       } else {
@@ -67,17 +61,18 @@ export default function SummaryScreen({ navigation }: Props) {
 
       <SummaryGrid />
 
-      <View className="absolute bottom-8 w-full px-6 pointer-events-none">
-        <TouchableOpacity 
+      {/* En el flujo (no absolute): así nunca tapa la última fila del grid ni queda bajo la barra de navegación */}
+      <View className="px-6 pt-3 border-t border-neutral-900" style={{ paddingBottom: insets.bottom + 12 }}>
+        <TouchableOpacity
           onPress={handleDelete}
-          disabled={executionList.length === 0 || isDeleting}
-          className={`pointer-events-auto py-5 rounded-full flex-row justify-center items-center shadow-2xl ${
-            executionList.length === 0 ? 'bg-neutral-900 border border-neutral-800 opacity-90' : 'bg-red-600'
-          }`}
+          disabled={count === 0 || isDeleting}
+          className={`py-5 rounded-full flex-row justify-center items-center ${
+            count === 0 ? 'bg-neutral-900 border border-neutral-800' : 'bg-red-600'
+          } ${isDeleting ? 'opacity-60' : ''}`}
         >
-          <Ionicons name="trash" size={20} color={executionList.length === 0 ? "#666" : "white"} />
-          <Text className={`font-bold text-base ml-2 ${executionList.length === 0 ? "text-neutral-500" : "text-white"}`}>
-            Borrar Permanentemente {executionList.length > 0 ? `[${executionList.length}] Fotos` : ''}
+          <Ionicons name="trash" size={20} color={count === 0 ? "#666" : "white"} />
+          <Text className={`font-bold text-base ml-2 ${count === 0 ? "text-neutral-500" : "text-white"}`}>
+            Borrar permanentemente{count > 0 ? ` ${count} ${count === 1 ? 'foto' : 'fotos'}` : ''}
           </Text>
         </TouchableOpacity>
       </View>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, FlatList } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, FlatList, Pressable, StyleSheet } from 'react-native';
 import * as MediaLibrary from 'expo-media-library';
 import { useAppStore } from '../store/useAppStore';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,13 +33,23 @@ export default function AlbumPicker() {
         <Ionicons name="chevron-down" size={20} color="white" />
       </TouchableOpacity>
 
-      <Modal visible={isOpen} transparent animationType="fade">
-        <TouchableOpacity 
-          className="flex-1 bg-black/80 justify-center" 
-          activeOpacity={1} 
-          onPress={() => setIsOpen(false)}
-        >
-          <View className="bg-neutral-900 mx-6 rounded-3xl max-h-[70%] overflow-hidden border border-neutral-800 shadow-2xl">
+      <Modal
+        visible={isOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => setIsOpen(false)}
+      >
+        <View className="flex-1 justify-center">
+          {/* Fondo hermano de la tarjeta (no padre): tocar dentro de la tarjeta ya no cierra el modal */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            className="bg-black/80"
+            onPress={() => setIsOpen(false)}
+            accessibilityLabel="Cerrar selector de álbum"
+          />
+          <View className="bg-neutral-900 mx-6 rounded-3xl max-h-[70%] overflow-hidden border border-neutral-800">
             <Text className="text-white font-bold text-center py-5 border-b border-neutral-800 text-lg">Seleccionar Álbum</Text>
             <FlatList
               data={[{ id: null, title: 'Toda la Galería', assetCount: 0 } as any, ...albums]}
@@ -58,7 +68,7 @@ export default function AlbumPicker() {
               )}
             />
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
     </View>
   );

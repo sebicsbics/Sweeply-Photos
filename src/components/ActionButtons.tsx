@@ -18,7 +18,7 @@ export default function ActionButtons({ onSwipeLeft, onSwipeRight, onUndo, undoD
   const executionList = useAppStore(state => state.executionList);
 
   return (
-    <View className="absolute bottom-6 w-full px-6 flex-col items-center">
+    <View className="w-full px-6 pb-4 flex-col items-center">
       <View className="flex-row justify-center items-center w-full gap-x-6 mb-6">
         <TouchableOpacity 
           onPress={onSwipeLeft}

@@ -1,32 +1,39 @@
 import { create } from 'zustand';
-import * as MediaLibrary from 'expo-media-library';
+import type { Asset } from 'expo-media-library';
 
 export type ActionHistoryElement = {
   type: 'SWIPE_LEFT' | 'SWIPE_RIGHT';
-  asset: MediaLibrary.Asset;
+  asset: Asset;
 };
 
 export interface AppState {
   // Estado general
   selectedAlbum: string | null;
-  
+
   // Colas de Assets
-  photosStack: MediaLibrary.Asset[];
-  executionList: MediaLibrary.Asset[];
+  photosStack: Asset[];
+  executionList: Asset[];
   undoStack: ActionHistoryElement[];
-  
+
   // Modificadores de Estado
   setSelectedAlbum: (albumId: string | null) => void;
-  setPhotosStack: (photos: MediaLibrary.Asset[]) => void;
-  appendPhotosToStack: (photos: MediaLibrary.Asset[]) => void;
-  
-  swipeLeft: (asset: MediaLibrary.Asset) => void;
-  swipeRight: (asset: MediaLibrary.Asset) => void;
+  setPhotosStack: (photos: Asset[]) => void;
+  appendPhotosToStack: (photos: Asset[]) => void;
+
+  swipeLeft: (asset: Asset) => void;
+  swipeRight: (asset: Asset) => void;
   undoLastAction: () => void;
-  
+
   removeFromExecutionList: (assetId: string) => void;
-  clearExecutionList: () => void;
+  markDeleted: (assetIds: string[]) => void;
 }
+
+const UNDO_LIMIT = 5;
+
+const withoutIds = (photos: Asset[], exclude: Asset[]) => {
+  const excluded = new Set(exclude.map(p => p.id));
+  return photos.filter(p => !excluded.has(p.id));
+};
 
 export const useAppStore = create<AppState>((set) => ({
   selectedAlbum: null,
@@ -34,63 +41,50 @@ export const useAppStore = create<AppState>((set) => ({
   executionList: [],
   undoStack: [],
 
-  setSelectedAlbum: (albumId) => set({ selectedAlbum: albumId }),
-  
-  setPhotosStack: (photos) => set({ photosStack: photos }),
-  
-  appendPhotosToStack: (photos) => set((state) => ({ 
-    photosStack: [...state.photosStack, ...photos] 
+  // El historial de deshacer pertenece al álbum actual: si no se limpia, un undo
+  // metería en el mazo una foto de otro álbum.
+  setSelectedAlbum: (albumId) => set({ selectedAlbum: albumId, undoStack: [] }),
+
+  // Una foto ya marcada para borrar no vuelve al mazo al recargar el álbum (evita duplicados en executionList)
+  setPhotosStack: (photos) => set((state) => ({
+    photosStack: withoutIds(photos, state.executionList),
+  })),
+
+  // También descarta las que ya están en el mazo: una página repetida o desfasada no duplica cartas
+  appendPhotosToStack: (photos) => set((state) => ({
+    photosStack: [...state.photosStack, ...withoutIds(photos, [...state.photosStack, ...state.executionList])],
   })),
 
   swipeLeft: (asset) => set((state) => {
-    // Registra en undoStack, limite máximo 5 LIFO
-    const newUndoStack = [{ type: 'SWIPE_LEFT' as const, asset }, ...state.undoStack].slice(0, 5);
-    
-    // Filtra de photosStack
-    const newPhotosStack = state.photosStack.filter(p => p.id !== asset.id);
-    
-    // Añade a executionList
-    const newExecutionList = [...state.executionList, asset];
-
+    // Ignora swipes repetidos sobre una foto que ya salió del mazo (doble tap durante la animación)
+    if (!state.photosStack.some(p => p.id === asset.id)) return state;
     return {
-      undoStack: newUndoStack,
-      photosStack: newPhotosStack,
-      executionList: newExecutionList,
+      undoStack: [{ type: 'SWIPE_LEFT' as const, asset }, ...state.undoStack].slice(0, UNDO_LIMIT),
+      photosStack: state.photosStack.filter(p => p.id !== asset.id),
+      executionList: [...state.executionList, asset],
     };
   }),
 
   swipeRight: (asset) => set((state) => {
-    // Registra en undoStack, limite máximo 5 LIFO
-    const newUndoStack = [{ type: 'SWIPE_RIGHT' as const, asset }, ...state.undoStack].slice(0, 5);
-    
-    // Solo descarta de photosStack
-    const newPhotosStack = state.photosStack.filter(p => p.id !== asset.id);
-
+    if (!state.photosStack.some(p => p.id === asset.id)) return state;
     return {
-      undoStack: newUndoStack,
-      photosStack: newPhotosStack,
+      undoStack: [{ type: 'SWIPE_RIGHT' as const, asset }, ...state.undoStack].slice(0, UNDO_LIMIT),
+      photosStack: state.photosStack.filter(p => p.id !== asset.id),
     };
   }),
 
   undoLastAction: () => set((state) => {
     if (state.undoStack.length === 0) return state;
 
-    const [lastAction, ...remainingUndoStack] = state.undoStack;
-    const { type, asset } = lastAction;
-
-    // Restaurar a photosStack (vuelve al tope del mazo)
-    const newPhotosStack = [asset, ...state.photosStack];
-    
-    // Si fue swipe left, remover de executionList
-    let newExecutionList = state.executionList;
-    if (type === 'SWIPE_LEFT') {
-      newExecutionList = state.executionList.filter(p => p.id !== asset.id);
-    }
+    const [{ type, asset }, ...remainingUndoStack] = state.undoStack;
 
     return {
       undoStack: remainingUndoStack,
-      photosStack: newPhotosStack,
-      executionList: newExecutionList,
+      // Vuelve al tope del mazo
+      photosStack: [asset, ...state.photosStack],
+      executionList: type === 'SWIPE_LEFT'
+        ? state.executionList.filter(p => p.id !== asset.id)
+        : state.executionList,
     };
   }),
 
@@ -98,5 +92,13 @@ export const useAppStore = create<AppState>((set) => ({
     executionList: state.executionList.filter(asset => asset.id !== assetId)
   })),
 
-  clearExecutionList: () => set({ executionList: [] }),
+  // Tras borrar del dispositivo, la foto no puede seguir en ninguna cola (ni volver con undo)
+  markDeleted: (assetIds) => set((state) => {
+    const deleted = new Set(assetIds);
+    return {
+      photosStack: state.photosStack.filter(p => !deleted.has(p.id)),
+      executionList: state.executionList.filter(p => !deleted.has(p.id)),
+      undoStack: state.undoStack.filter(u => !deleted.has(u.asset.id)),
+    };
+  }),
 }));
